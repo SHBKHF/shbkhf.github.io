@@ -4,14 +4,13 @@
 <style id="gs">body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#f6f4f1;color:#2b2622;font:16px/1.5 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}form{width:min(320px,calc(100vw - 40px));display:grid;gap:14px}input[type=password]{font:inherit;padding:0 14px;height:50px;border:1px solid #cfc6bc;border-radius:12px;background:#fff;color:inherit;width:100%;box-sizing:border-box}button{font:inherit;font-weight:600;height:50px;border:0;border-radius:12px;background:#2b2622;color:#fff}button:disabled{opacity:.5}label{display:flex;gap:10px;align-items:center;min-height:44px}label input{width:20px;height:20px}p{margin:0;min-height:1.5em;color:#b32749}</style>
 <form id="g"><input id="p" type="password" autocomplete="current-password" aria-label="密碼" placeholder="密碼" autofocus><label><input id="k" type="checkbox">這支手機記住，下次不用打</label><button id="b">打開</button><p id="m" role="alert"></p></form>
 <script>
-// 這個檔裡沒有密碼，也沒有能比對密碼的東西。data.bin 整包加密，密碼對了才解得開
 (() => {
   const $ = id => document.getElementById(id), C = crypto.subtle, db = () => new Promise((ok, no) => { const q = indexedDB.open('gate', 1); q.onupgradeneeded = () => q.result.createObjectStore('k'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }), kv = async (w, f) => { const d = await db(); return new Promise((ok, no) => { const q = f(d.transaction('k', w).objectStore('k')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
   let bin = null; const load = async () => bin ||= new Uint8Array(await (await fetch('data.bin', { cache: 'no-cache' })).arrayBuffer()), same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   const open = async key => JSON.parse(new TextDecoder().decode(await C.decrypt({ name: 'AES-GCM', iv: bin.slice(16, 28) }, key, bin.slice(28))));
   async function start(d) {
     const url = {}; for (const [n, t] of d.files) url[n] = URL.createObjectURL(new Blob([t.replace(/__URL_([\w.]+)__/g, (_, k) => url[k])], { type: 'text/javascript' }));
-    $('gs').remove(); const s = document.createElement('style'); s.textContent = d.css; document.head.append(s); document.title = d.title; document.body.innerHTML = d.body; await import(url['app.js']);
+    $('gs').remove(); const s = document.createElement('style'); s.textContent = d.css; document.head.append(s); document.title = d.title; window.__gate = () => kv('readwrite', s => s.delete('key')); document.body.innerHTML = d.body; await import(url['app.js']);
   }
   (async () => { try { await load(); const r = await kv('readonly', s => s.get('key')); if (r && same(r.salt, bin.slice(0, 16))) await start(await open(r.key)); } catch {} })();
   $('g').onsubmit = async e => {
