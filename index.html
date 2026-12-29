@@ -1,8 +1,8 @@
 <!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>請輸入密碼</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'unsafe-inline'; media-src blob:; connect-src 'self' blob: wss://duo-relay.quiet-harbor-27906.workers.dev; img-src data: blob:; form-action 'none'">
-<style id="gs">body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#f6f4f1;color:#2b2622;font:16px/1.5 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}form{width:min(320px,calc(100vw - 40px));display:grid;gap:14px}input[type=password]{font:inherit;padding:0 14px;height:50px;border:1px solid #cfc6bc;border-radius:12px;background:#fff;color:inherit;width:100%;box-sizing:border-box}button{font:inherit;font-weight:600;height:50px;border:0;border-radius:12px;background:#2b2622;color:#fff}button:disabled{opacity:.5}label{display:flex;gap:10px;align-items:center;min-height:44px}label input{width:20px;height:20px}p{margin:0;min-height:1.5em;color:#b32749}</style>
-<form id="g"><input id="p" type="password" autocomplete="current-password" aria-label="密碼" placeholder="密碼" autofocus><label><input id="k" type="checkbox">這支手機記住，下次不用打</label><button id="b">打開</button><p id="m" role="alert"></p></form>
+<style id="gs">body{margin:0;min-height:100dvh;display:grid;justify-items:center;align-items:start;padding-top:min(18vh,130px);box-sizing:border-box;background:#f6f4f1;color:#2b2622;font:16px/1.5 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}form{width:min(320px,calc(100vw - 40px));display:grid;gap:12px}h1{margin:0;font-size:24px}#w{position:relative}#w #p{padding-right:76px}#see{position:absolute;right:4px;top:4px;height:42px;padding:0 14px;background:none;color:#6d635a;font-size:15px}small{color:#6d635a}input[type=password],#p{font:inherit;padding:0 14px;height:50px;border:1px solid #cfc6bc;border-radius:12px;background:#fff;color:inherit;width:100%;box-sizing:border-box}button{font:inherit;font-weight:600;height:50px;border:0;border-radius:12px;background:#2b2622;color:#fff}button:disabled{opacity:.5}label{display:flex;gap:10px;align-items:center;min-height:44px}label input{width:20px;height:20px}[hidden]{display:none!important}p{margin:0;min-height:1.5em;color:#b32749}</style>
+<form id="g"><h1 id="h">輸入密碼</h1><div id="w"><input id="p" type="password" autocomplete="current-password" aria-label="密碼" placeholder="密碼" autofocus><button id="see" type="button">顯示</button></div><p id="m" role="alert"></p><label><input id="k" type="checkbox" checked>記住這支手機，下次自己打開</label><button id="b">打開</button></form>
 <script>
 (() => {
   const status = document.createElement('small');
@@ -11,17 +11,24 @@
   (async () => {
     if (!navigator.serviceWorker || !isSecureContext) return offline('此瀏覽器無法準備離線版');
     offline('正在準備離線版…');
+    // 新版接手了：還在密碼框就直接換；已經在用就交給程式決定（沒在用才自己重開）
+    let had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!had) { had = true; return; }
+      window.__new = true;
+      if (window.__fresh) window.__fresh(); else if (document.querySelector('#g') && !document.querySelector('#p').value) location.reload();
+    });
     const reg = await navigator.serviceWorker.register('./offline.js', { updateViaCache: 'none' });
     function update() {
       const next = reg.installing;
       if (next) next.addEventListener('statechange', () => {
         if (next.state === 'redundant') offline('離線更新失敗，請連網後重試');
-        if (next.state === 'installed' && reg.active) offline('新版已下載，關閉所有分頁後重開');
       });
     }
     reg.addEventListener('updatefound', update); update();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     await navigator.serviceWorker.ready;
-    offline(reg.waiting ? '新版已下載，關閉所有分頁後重開' : '已備妥離線版，請先斷網重開確認');
+    offline('沒有網路也打得開');
   })().catch(() => offline('離線版未備妥，請連網開啟'));
   const $ = id => document.getElementById(id), C = crypto.subtle, db = () => new Promise((ok, no) => { const q = indexedDB.open('gate', 1); q.onupgradeneeded = () => q.result.createObjectStore('k'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }), kv = async (w, f) => { const d = await db(); return new Promise((ok, no) => { const q = f(d.transaction('k', w).objectStore('k')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
   let bin = null; const load = async () => bin ||= new Uint8Array(await (await fetch('data.bin', { cache: 'no-cache' })).arrayBuffer()), same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -36,12 +43,20 @@
     const url = {}; for (const [n, t] of d.files) url[n] = URL.createObjectURL(new Blob([t.replace(/__URL_([\w.]+)__/g, (_, k) => url[k])], { type: 'text/javascript' }));
     $('gs').remove(); const s = document.createElement('style'); s.textContent = d.css; document.head.append(s); document.title = d.title; window.__gate = () => kv('readwrite', s => s.delete('key')); document.body.innerHTML = d.body; offline(status.textContent); await import(url['app.js']);
   }
-  (async () => { try { await load(); const r = await kv('readonly', s => s.get('key')); if (r && same(r.salt, bin.slice(0, 16))) await start(await open(r.key),r.key); } catch {} })();
+  // 記住過的：直接進去。進去前要讀幾秒，寫清楚，才不會以為沒打密碼也能開
+  const hold = x => { $('w').hidden = $('b').hidden = x; document.querySelector('#g label').hidden = x; $('h').textContent = x ? '正在打開…' : '輸入密碼'; };
+  (async () => {
+    const r = await kv('readonly', s => s.get('key')).catch(() => null); if (!r) return;
+    hold(true); $('m').style.color = 'inherit'; $('m').textContent = '這支手機記得密碼，不用再打'; let why = '讀不到，檢查網路再試一次';
+    try { await load(); if (!same(r.salt, bin.slice(0, 16))) why = '密碼換過了，再輸入一次'; else { why = '記住的密碼不能用了，再輸入一次'; return await start(await open(r.key), r.key); } } catch {}
+    if ($('g')) { hold(false); $('m').style.color = ''; $('m').textContent = why; }
+  })();
+  $('see').onclick = () => { const x = $('p').type === 'password'; $('p').type = x ? 'text' : 'password'; $('see').textContent = x ? '隱藏' : '顯示'; };
   $('g').onsubmit = async e => {
-    e.preventDefault(); const b = $('b'), m = $('m'); if (!$('p').value) return; b.disabled = true; m.textContent = ''; let d, unlock;
+    e.preventDefault(); const b = $('b'), m = $('m'); if (!$('p').value) { m.textContent = '先輸入密碼'; return $('p').focus(); } b.disabled = true; m.textContent = ''; let d, unlock;
     try { await load(); } catch { m.textContent = '讀不到，檢查網路再試一次'; b.disabled = false; return; }
-    try { const raw = await C.importKey('raw', new TextEncoder().encode($('p').value.normalize('NFC')), 'PBKDF2', false, ['deriveKey']), key = await C.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bin.slice(0, 16), iterations: 600000 }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); d = await open(key); unlock=key; if ($('k').checked) await kv('readwrite', s => s.put({ key, salt: bin.slice(0, 16) }, 'key')).catch(() => {}); }
-    catch { m.textContent = '密碼不對'; $('p').value = ''; b.disabled = false; $('p').focus(); return; }
+    try { const raw = await C.importKey('raw', new TextEncoder().encode($('p').value.normalize('NFC')), 'PBKDF2', false, ['deriveKey']), key = await C.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bin.slice(0, 16), iterations: 600000 }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); d = await open(key); unlock=key; if ($('k').checked) await kv('readwrite', s => s.put({ key, salt: bin.slice(0, 16) }, 'key')).then(() => navigator.storage?.persist?.()).catch(() => {}); }
+    catch { m.textContent = '密碼不對。按「顯示」看有沒有打錯'; b.disabled = false; $('p').focus(); $('p').select(); return; }
     await start(d,unlock);
   };
 })();

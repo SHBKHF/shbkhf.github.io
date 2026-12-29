@@ -1,6 +1,6 @@
 // 每個加密包只和自己那一版的解鎖頁配對。更新未完整下載時仍可用上一版。
 const prefix = 'gate:' + self.registration.scope + ':';
-const name = prefix + '37eda26e336f0e16672fdb130b5e440e2eaed9f1e120d2f2666cfb0b111548bcbf8e0fcdc1741505cd16a3bcd4799d6fa974202f5aa1f85bf34e2f10654d21fc0788851dd886b2f07df24f85184655bfac5f55385074df41a5affea812ce3470';
+const name = prefix + '740eb104f4d56fc69ff98dc6b6a920691ce9bca7c0861d361167727182ba43f7d58289c051775cb1c9e622217af0ca8642a0d768d334e3effd4162b2ea7c510d0788851dd886b2f07df24f85184655bfac5f55385074df41a5affea812ce3470';
 const shell = new URL('index.html', self.registration.scope).href;
 const data = new URL('data.bin', self.registration.scope).href;
 const vision = new URL('vision.bin', self.registration.scope).href;
@@ -11,11 +11,12 @@ self.addEventListener('install', e => e.waitUntil((async () => {
     if (!r.ok) throw Error('下載失敗');
     const hash = await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer());
     const hex = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
-    if (hex !== ['37eda26e336f0e16672fdb130b5e440e2eaed9f1e120d2f2666cfb0b111548bc', 'bf8e0fcdc1741505cd16a3bcd4799d6fa974202f5aa1f85bf34e2f10654d21fc', '0788851dd886b2f07df24f85184655bfac5f55385074df41a5affea812ce3470'][i]) throw Error('版本不符');
+    if (hex !== ['740eb104f4d56fc69ff98dc6b6a920691ce9bca7c0861d361167727182ba43f7', 'd58289c051775cb1c9e622217af0ca8642a0d768d334e3effd4162b2ea7c510d', '0788851dd886b2f07df24f85184655bfac5f55385074df41a5affea812ce3470'][i]) throw Error('版本不符');
   }
   await cache.put(shell, responses[0]);
   await cache.put(data, responses[1]);
   await cache.put(vision, responses[2]);
+  await self.skipWaiting();      // 不等「關掉所有分頁」：手機上分頁常年開著，會一直停在舊版
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith(prefix) && k !== name) await caches.delete(k);
